@@ -15,9 +15,12 @@ import android.widget.TextView;
 import android.widget.Switch;
 import android.widget.Toast;
 import android.util.DisplayMetrics;
+import android.provider.Settings;
 
 public class MainActivity extends Activity {
     private static final String BRAWL_PACKAGE = "com.supercell.brawlstars";
+    private static final String PREFS = "nokta_settings";
+    private static final String PREF_RATIO = "preferred_ratio";
     private final int bg = Color.rgb(10, 8, 18);
     private final int panel = Color.rgb(25, 20, 39);
     private final int purple = Color.rgb(163, 105, 255);
@@ -106,12 +109,27 @@ public class MainActivity extends Activity {
     private void showSettings() {
         LinearLayout root = page();
         root.addView(text("НАСТРОЙКИ", 28, Color.WHITE, true));
+        root.addView(text("Интерфейс Nokta Launcher", 16, purple, true));
         root.addView(text("Эти переключатели меняют только интерфейс Nokta Launcher.", 13,
                 Color.LTGRAY, false));
         addSwitch(root, "Анимации интерфейса", true);
         addSwitch(root, "Подсветка кнопок", true);
         addSwitch(root, "Компактный режим", false);
         addSwitch(root, "Показывать сведения об устройстве", true);
+
+        root.addView(text("ЭКРАН BRAWL STARS", 20, Color.WHITE, true));
+        root.addView(text("Выбери желаемый формат. Важно: Android не даёт обычному приложению напрямую менять пропорции другой игры. Выбор сохраняется здесь, но сам по себе не растягивает Brawl Stars.", 13,
+                Color.rgb(220, 210, 235), false));
+
+        String selected = getPreferences(0).getString(PREF_RATIO, "Оригинал");
+        addRatioButton(root, "4:3", selected);
+        addRatioButton(root, "16:9", selected);
+        addRatioButton(root, "16:10", selected);
+        addRatioButton(root, "Оригинал", selected);
+
+        addButton(root, "ОТКРЫТЬ НАСТРОЙКИ ЭКРАНА ANDROID", this::openDisplaySettings);
+        root.addView(text("Если в настройках телефона есть раздел «Полноэкранный режим» или «Отображение приложений», проверь, можно ли включить его для Brawl Stars. Наличие такой функции зависит от прошивки телефона; произвольный режим 4:3 может не поддерживаться.", 12,
+                Color.rgb(170, 165, 185), false));
 
         DisplayMetrics dm = getResources().getDisplayMetrics();
         root.addView(text("Экран: " + dm.widthPixels + " × " + dm.heightPixels + " px", 13,
@@ -121,6 +139,23 @@ public class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    private void addRatioButton(LinearLayout root, String ratio, String current) {
+        String label = ratio.equals(current) ? "✓  " + ratio + "  (выбран)" : ratio;
+        addButton(root, label, () -> {
+            getPreferences(0).edit().putString(PREF_RATIO, ratio).apply();
+            Toast.makeText(this, "Выбран формат " + ratio + ". Для применения проверь системные настройки экрана.", Toast.LENGTH_LONG).show();
+            showSettings();
+        });
+    }
+
+    private void openDisplaySettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось открыть настройки экрана. Открой их вручную в настройках телефона.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void addSwitch(LinearLayout root, String label, boolean checked) {
