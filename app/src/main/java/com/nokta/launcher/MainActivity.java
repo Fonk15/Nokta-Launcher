@@ -24,11 +24,14 @@ public class MainActivity extends Activity {
     private final int bg = Color.rgb(10, 8, 18);
     private final int panel = Color.rgb(25, 20, 39);
     private final int purple = Color.rgb(163, 105, 255);
-    private TextView status;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         showHome();
+    }
+
+    private boolean setting(String key, boolean fallback) {
+        return getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(key, fallback);
     }
 
     private TextView text(String value, int size, int color, boolean bold) {
@@ -45,7 +48,8 @@ public class MainActivity extends Activity {
     private LinearLayout page() {
         LinearLayout l = new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(22, 28, 22, 24);
+        int pad = setting("compact", false) ? 12 : 22;
+        l.setPadding(pad, 28, pad, 24);
         l.setBackgroundColor(bg);
         return l;
     }
@@ -55,11 +59,22 @@ public class MainActivity extends Activity {
         b.setText(label);
         b.setTextColor(Color.WHITE);
         b.setAllCaps(false);
-        b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(purple));
+        if (setting("highlight", true)) {
+            b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(purple));
+        }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
-        p.topMargin = 12;
+        p.topMargin = setting("compact", false) ? 6 : 12;
         root.addView(b, p);
-        b.setOnClickListener(v -> action.run());
+        b.setOnClickListener(v -> {
+            if (setting("animations", true)) {
+                b.animate().alpha(0.65f).setDuration(70).withEndAction(() -> {
+                    b.setAlpha(1f);
+                    action.run();
+                }).start();
+            } else {
+                action.run();
+            }
+        });
     }
 
     private boolean isInstalled() {
@@ -69,6 +84,12 @@ public class MainActivity extends Activity {
         } catch (PackageManager.NameNotFoundException e) {
             return false;
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Refresh the home screen status after returning from Android settings.
+        if (getWindow().getDecorView().getTag() != null) showHome();
     }
 
     private void showHome() {
@@ -82,59 +103,63 @@ public class MainActivity extends Activity {
         root.addView(line, lp);
 
         boolean installed = isInstalled();
-        status = text(installed ? "● BRAWL STARS НАЙДЕНА" : "● BRAWL STARS НЕ НАЙДЕНА", 15,
+        TextView status = text(installed ? "● BRAWL STARS НАЙДЕНА" : "● BRAWL STARS НЕ НАЙДЕНА", 15,
                 installed ? Color.rgb(115, 235, 166) : Color.rgb(255, 135, 135), true);
         status.setBackgroundColor(panel);
         root.addView(status);
         addButton(root, "▶  ЗАПУСТИТЬ BRAWL STARS", this::launchGame);
         addButton(root, "⚙  НАСТРОЙКИ", this::showSettings);
-        root.addView(text("Nokta Launcher v1.0", 12, Color.LTGRAY, false));
-        root.addView(text("Лаунчер не изменяет файлы игры и не вмешивается в матчи.", 12,
+        root.addView(text("Nokta Launcher v1.1", 12, Color.LTGRAY, false));
+        root.addView(text("Лаунчер обнаруживает и запускает игру. Он не меняет её файлы и не вмешивается в матчи.", 12,
                 Color.rgb(170, 165, 185), false));
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
         setContentView(scroll);
+        getWindow().getDecorView().setTag(Boolean.TRUE);
     }
 
     private void launchGame() {
         Intent launch = getPackageManager().getLaunchIntentForPackage(BRAWL_PACKAGE);
         if (launch == null) {
-            Toast.makeText(this, "Brawl Stars не установлена или недоступна.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Brawl Stars не найдена. Проверь, установлена ли игра.", Toast.LENGTH_LONG).show();
             return;
         }
-        startActivity(launch);
+        try {
+            startActivity(launch);
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось запустить Brawl Stars.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showSettings() {
         LinearLayout root = page();
         root.addView(text("НАСТРОЙКИ", 28, Color.WHITE, true));
-        root.addView(text("Интерфейс Nokta Launcher", 16, purple, true));
-        root.addView(text("Эти переключатели меняют только интерфейс Nokta Launcher.", 13,
+        root.addView(text("Настройки ниже сохраняются на телефоне и влияют на интерфейс Nokta.", 13,
                 Color.LTGRAY, false));
-        addSwitch(root, "Анимации интерфейса", true);
-        addSwitch(root, "Подсветка кнопок", true);
-        addSwitch(root, "Компактный режим", false);
-        addSwitch(root, "Показывать сведения об устройстве", true);
+        addSwitch(root, "Анимации кнопок", "animations", true);
+        addSwitch(root, "Подсветка кнопок", "highlight", true);
+        addSwitch(root, "Компактный режим", "compact", false);
+        addSwitch(root, "Показывать сведения об устройстве", "device_info", true);
 
         root.addView(text("ЭКРАН BRAWL STARS", 20, Color.WHITE, true));
-        root.addView(text("Выбери желаемый формат. Важно: Android не даёт обычному приложению напрямую менять пропорции другой игры. Выбор сохраняется здесь, но сам по себе не растягивает Brawl Stars.", 13,
+        root.addView(text("Выбор формата сохраняется в Nokta, но не меняет пропорции игры автоматически. Для реального растяжения нужна системная функция Realme, если она доступна.", 13,
                 Color.rgb(220, 210, 235), false));
 
-        String selected = getPreferences(0).getString(PREF_RATIO, "Оригинал");
+        String selected = getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_RATIO, "Оригинал");
         addRatioButton(root, "4:3", selected);
         addRatioButton(root, "16:9", selected);
         addRatioButton(root, "16:10", selected);
         addRatioButton(root, "Оригинал", selected);
-
         addButton(root, "ОТКРЫТЬ НАСТРОЙКИ ЭКРАНА ANDROID", this::openDisplaySettings);
-        root.addView(text("Если в настройках телефона есть раздел «Полноэкранный режим» или «Отображение приложений», проверь, можно ли включить его для Brawl Stars. Наличие такой функции зависит от прошивки телефона; произвольный режим 4:3 может не поддерживаться.", 12,
-                Color.rgb(170, 165, 185), false));
 
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        root.addView(text("Экран: " + dm.widthPixels + " × " + dm.heightPixels + " px", 13,
-                Color.WHITE, false));
-        root.addView(text("Плотность: " + dm.densityDpi + " dpi", 13, Color.WHITE, false));
+        if (setting("device_info", true)) {
+            DisplayMetrics dm = getResources().getDisplayMetrics();
+            root.addView(text("ЭКРАН ТЕЛЕФОНА", 16, purple, true));
+            root.addView(text("Разрешение: " + dm.widthPixels + " × " + dm.heightPixels + " px", 13, Color.WHITE, false));
+            root.addView(text("Плотность: " + dm.densityDpi + " dpi", 13, Color.WHITE, false));
+            root.addView(text("Android API: " + android.os.Build.VERSION.SDK_INT, 13, Color.WHITE, false));
+        }
         addButton(root, "←  НАЗАД", this::showHome);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
@@ -144,8 +169,8 @@ public class MainActivity extends Activity {
     private void addRatioButton(LinearLayout root, String ratio, String current) {
         String label = ratio.equals(current) ? "✓  " + ratio + "  (выбран)" : ratio;
         addButton(root, label, () -> {
-            getPreferences(0).edit().putString(PREF_RATIO, ratio).apply();
-            Toast.makeText(this, "Выбран формат " + ratio + ". Для применения проверь системные настройки экрана.", Toast.LENGTH_LONG).show();
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_RATIO, ratio).apply();
+            Toast.makeText(this, "Сохранён выбор " + ratio + ". Само изображение игры пока не изменено.", Toast.LENGTH_LONG).show();
             showSettings();
         });
     }
@@ -154,17 +179,19 @@ public class MainActivity extends Activity {
         try {
             startActivity(new Intent(Settings.ACTION_DISPLAY_SETTINGS));
         } catch (Exception e) {
-            Toast.makeText(this, "Не удалось открыть настройки экрана. Открой их вручную в настройках телефона.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Открой настройки экрана через приложение «Настройки» телефона.", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void addSwitch(LinearLayout root, String label, boolean checked) {
+    private void addSwitch(LinearLayout root, String label, String key, boolean defaultValue) {
         Switch s = new Switch(this);
         s.setText(label);
         s.setTextColor(Color.WHITE);
-        s.setChecked(checked);
+        s.setChecked(setting(key, defaultValue));
         s.setPadding(8, 14, 8, 14);
         s.setTextSize(15);
+        s.setOnCheckedChangeListener((button, checked) ->
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean(key, checked).apply());
         root.addView(s);
     }
 }
